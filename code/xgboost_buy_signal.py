@@ -447,7 +447,7 @@ def main():
 
     pred_file = os.path.join(
         OUTPUT_DIR,
-        f"{test_cut.strftime('%Y%m%d')}_test_predictions.parquet"
+        f"{pd.Timestamp(test_cut).strftime('%Y%m%d')}_test_predictions.parquet"
     )
     test_df.to_parquet(pred_file, index=False)
     print(f"Predictions : {pred_file}")
