@@ -101,29 +101,45 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     Returns
     -------
     DataFrame with additional feature columns appended.
-    """
-    df = df.copy()
-    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
 
-    # Guard: avoid division-by-zero if close is somehow 0
-    close = df["close"].replace(0, np.nan)
+    Notes
+    -----
+    Sources of inf / extreme values — and how each is handled:
+    • Division by zero  : close/open/prev replaced with NaN before dividing,
+                          so result is NaN (dropped downstream by dropna).
+    • pct_change(lag)   : pandas computes (cur - prev) / prev internally; if
+                          prev == 0 the result is inf even though prev wasn't
+                          NaN.  Caught by the final replace(±inf → NaN) pass.
+    • Penny-stock spikes: a stock at ₹0.01 jumping to ₹1 gives +9900 % —
+                          finite but catastrophic for tree splits.  Clipped to
+                          ±MAX_RETURN_PCT so XGBoost sees reasonable values.
+    """
+    df   = df.copy()
+    df   = df.sort_values(["symbol", "date"]).reset_index(drop=True)
+    cols_before = set(df.columns)
+
+    # ── safe denominators (0 → NaN so division yields NaN, not inf) ───────
+    safe_close = df["close"].where(df["close"] != 0, np.nan)
+    safe_open  = df["open" ].where(df["open"]  != 0, np.nan)
 
     # ── EMA / close ratios (dimensionless) ────────────────────────────────
     for period in [14, 21, 35, 49]:
         col = f"ema_{period}"
         if col in df.columns:
-            df[f"ema_{period}_ratio"] = df[col] / close
+            df[f"ema_{period}_ratio"] = df[col] / safe_close
 
     # ── Normalised MACD ───────────────────────────────────────────────────
     for col in ["macd", "macd_signal", "macd_hist"]:
         if col in df.columns:
-            df[f"{col}_norm"] = df[col] / close
+            df[f"{col}_norm"] = df[col] / safe_close
 
     # ── Intraday structure ────────────────────────────────────────────────
-    df["hl_range_pct"]  = (df["high"] - df["low"]) / close
-    df["co_return_pct"] = (df["close"] - df["open"]) / df["open"].replace(0, np.nan)
+    df["hl_range_pct"]  = (df["high"] - df["low"]) / safe_close
+    df["co_return_pct"] = (df["close"] - df["open"]) / safe_open
 
     # ── Lag returns (per symbol, avoids cross-symbol contamination) ───────
+    #    pct_change may produce inf when a previous close was exactly 0;
+    #    that is caught by the sanitise pass below.
     for lag in [1, 2, 3, 5]:
         df[f"return_lag_{lag}"] = (
             df.groupby("symbol")["close"].pct_change(lag)
@@ -131,6 +147,25 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
 
     # ── Volume momentum ───────────────────────────────────────────────────
     df["volume_change"] = df.groupby("symbol")["volume"].pct_change()
+
+    # ── Sanitise all newly created feature columns ─────────────────────────
+    #    Step 1 – replace ±inf with NaN  (from any division where prev == 0)
+    #    Step 2 – clip extreme finite returns to ±500 % so tree splits stay
+    #             numerically stable (penny stocks, data errors, etc.)
+    MAX_RETURN_PCT = 5.0          # ±500 %  — still very generous
+    new_cols = list(set(df.columns) - cols_before)
+
+    df[new_cols] = df[new_cols].replace([np.inf, -np.inf], np.nan)
+
+    # Only clip the percentage / return columns (ratio & normalised cols are
+    # already small; clipping them too would be fine but unnecessary)
+    clip_cols = [c for c in new_cols if any(
+        tag in c for tag in ("return", "change", "pct")
+    )]
+    if clip_cols:
+        df[clip_cols] = df[clip_cols].clip(
+            lower=-MAX_RETURN_PCT, upper=MAX_RETURN_PCT
+        )
 
     return df
 
@@ -358,6 +393,21 @@ def main():
     if missing:
         print(f"  ⚠  Skipping missing feature columns: {sorted(missing)}")
     print(f"  Using {len(available_feats)} feature columns")
+
+    # 3b. Pre-flight sanity check — catch any surviving inf/nan before XGBoost
+    inf_counts = np.isinf(df[available_feats].values).sum(axis=0)
+    inf_cols   = [(available_feats[i], inf_counts[i])
+                  for i in range(len(available_feats)) if inf_counts[i] > 0]
+    if inf_cols:
+        print(f"\n  ⚠  inf values still present after build_features():")
+        for col, cnt in inf_cols:
+            print(f"      {col}: {cnt:,} inf rows → will be dropped by dropna()")
+        # Force-replace so they are removed by the dropna() below
+        df[available_feats] = df[available_feats].replace(
+            [np.inf, -np.inf], np.nan
+        )
+    else:
+        print("  ✓  No inf values in feature matrix")
 
     # 4. Drop rows where any feature or target is NaN
     drop_subset = available_feats + [TARGET_COL]
