@@ -1,0 +1,16 @@
+# Large data files — not tracked in git
+*.parquet
+*.csv.zip
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+*-checkpoint.ipynb
+
+# Logs and generated outputs
+*.log
+logs/

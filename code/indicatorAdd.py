@@ -3,7 +3,8 @@ indicatorAdd.py
 ---------------
 Unions all parquet files from the Bhavcopy base directory,
 normalizes prices for corporate actions (splits, bonuses, demergers),
-and adds EMA, RSI, ADX, and MACD indicators per symbol / index.
+and adds EMA, RSI, ADX, MACD indicators, and a Buy_signal target variable
+per symbol / index.
 
 Equity columns   : date, symbol, isin, company_name, open, high, low,
                    close, last_price, prev_close, volume, turnover,
@@ -13,6 +14,7 @@ Equity columns   : date, symbol, isin, company_name, open, high, low,
                    + pdi_14, mdi_14, adx_14
                    + pdi_21, mdi_21, adx_21
                    + macd, macd_signal, macd_hist
+                   + Buy_signal
 
 Index columns    : date, index_name, open, high, low, close,
                    points_change, change_pct, volume, turnover_cr,
@@ -22,6 +24,7 @@ Index columns    : date, index_name, open, high, low, close,
                    + pdi_14, mdi_14, adx_14
                    + pdi_21, mdi_21, adx_21
                    + macd, macd_signal, macd_hist
+                   + Buy_signal
 """
 
 import glob
@@ -149,7 +152,11 @@ def adjust_corporate_actions(df: pd.DataFrame) -> pd.DataFrame:
     """
     price_cols = ["open", "high", "low", "close", "last_price", "prev_close"]
 
-    group_key = "isin" if "isin" in df.columns else "symbol"
+    group_key = (
+        "isin"
+        if "isin" in df.columns and df["isin"].notna().sum() > 0
+        else "symbol"
+    )
 
     adjusted_parts = []
     n_actions = 0
@@ -467,6 +474,83 @@ def add_macd(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
     return df
 
 
+def add_buy_signal(
+    df: pd.DataFrame,
+    group_col: str,
+    lookahead: int = 10,
+    pct_threshold: float = 0.10,
+) -> pd.DataFrame:
+    """
+    Add a boolean Buy_signal target variable per row.
+
+    DEFINITION
+    ----------
+    Buy_signal = True  if, within the next `lookahead` available trading days,
+                        ANY of the HCLO prices (High, Close, Low, Open) is >=
+                        (today's Close * (1 + pct_threshold)).
+               = False otherwise.
+
+    Default parameters:
+        lookahead     = 10  trading days  (calendar gaps don't count — only
+                            rows actually present in the dataset for the same
+                            symbol / index are considered)
+        pct_threshold = 0.10  (10 % above today's closing price)
+
+    WHY HCLO AND NOT JUST CLOSE?
+    -----------------------------
+    A 10 % gain doesn't require the stock to *close* 10 % higher; a single
+    intra-day tick above that level is enough for a trade to execute at that
+    price.  Using High captures intra-day peaks; Low/Open/Close cover the
+    remaining OHLC touches so no feasible entry point is missed.
+
+    EDGE CASES
+    ----------
+    • Rows in the last `lookahead` positions of each group cannot have 10
+      full future rows.  They are evaluated on however many future rows exist;
+      if none, Buy_signal is False.
+    • NaN prices in the future window are ignored (np.nanmax).
+
+    Columns added:
+        Buy_signal  — bool (True / False)
+    """
+    price_cols = ["high", "close", "low", "open"]
+
+    df = df.sort_values([group_col, "date"]).reset_index(drop=True)
+
+    buy_signal = np.zeros(len(df), dtype=bool)
+
+    for _, grp in df.groupby(group_col, sort=False):
+        idx    = grp.index.to_numpy()
+        closes = grp["close"].to_numpy(dtype=float)
+
+        # Matrix of shape (n_rows, 4) — HCLO for the whole group
+        hclo = np.column_stack([
+            grp[c].to_numpy(dtype=float) for c in price_cols
+        ])
+
+        n = len(grp)
+        for i in range(n):
+            target = closes[i] * (1.0 + pct_threshold)
+            if np.isnan(target):
+                continue
+
+            # Slice the next `lookahead` rows (may be fewer near the end)
+            future = hclo[i + 1 : i + 1 + lookahead]   # shape: (≤10, 4)
+            if future.size == 0:
+                continue
+
+            if np.nanmax(future) >= target:
+                buy_signal[idx[i]] = True
+
+    df["Buy_signal"] = buy_signal
+    print(
+        f"  Added Buy_signal "
+        f"(lookahead={lookahead} days, threshold={pct_threshold * 100:.0f}%)"
+        f"  — True count: {buy_signal.sum():,} / {len(buy_signal):,}"
+    )
+    return df
+
+
 # ---------------------------------------------------------------------------
 # Main processing pipelines
 # ---------------------------------------------------------------------------
@@ -500,6 +584,9 @@ def process_equity() -> pd.DataFrame:
 
     print("  Adding MACD indicators...")
     df = add_macd(df, group_col="symbol")
+
+    print("  Adding Buy_signal target variable...")
+    df = add_buy_signal(df, group_col="symbol")
 
     df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
     return df
@@ -538,6 +625,9 @@ def process_index() -> pd.DataFrame:
     print("  Adding MACD indicators...")
     df = add_macd(df, group_col="index_name")
 
+    print("  Adding Buy_signal target variable...")
+    df = add_buy_signal(df, group_col="index_name")
+
     df = df.sort_values(["index_name", "date"]).reset_index(drop=True)
     return df
 
@@ -554,11 +644,15 @@ def main():
     indicator_cols = ["ema_14", "ema_21", "ema_35", "ema_49",
                       "rsi_14", "rsi_21",
                       "pdi_14", "mdi_14", "adx_14",
-                      "macd", "macd_signal", "macd_hist"]
+                      "macd", "macd_signal", "macd_hist",
+                      "Buy_signal"]
 
     print("\n--- Equity sample ---")
     print(equity_df[["date", "symbol", "close"] + indicator_cols].head(5).to_string(index=False))
     print(f"Total equity rows: {len(equity_df):,} | Unique symbols: {equity_df['symbol'].nunique():,}")
+    eq_true  = equity_df["Buy_signal"].sum()
+    eq_total = len(equity_df)
+    print(f"Buy_signal — True: {eq_true:,} ({eq_true/eq_total*100:.1f}%)  False: {eq_total-eq_true:,}")
 
     print("\n--- Index sample ---")
     print(index_df[["date", "index_name", "close"] + indicator_cols].head(5).to_string(index=False))
