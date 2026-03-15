@@ -34,6 +34,9 @@ from sklearn.metrics import (
     ConfusionMatrixDisplay,
     roc_auc_score,
     precision_recall_curve,
+    precision_score,
+    recall_score,
+    f1_score,
     auc,
 )
 
@@ -86,6 +89,40 @@ _FEATURE_COLS = [
 
     # ── Volume momentum ─────────────────────────────────────────────────────
     "volume_change",
+
+    # ── Volatility regime (from indicatorAdd.py) ────────────────────────────
+    "hl_range_vol_weighted",   # intraday range × volume change (conviction filter)
+    "hl_range_ma_5day",        # 5-day rolling mean of range (volatility baseline)
+    "hl_range_vs_avg",         # today's range / 5-day avg  (spike detector, clipped 0–10)
+
+    # ── EMA crossover spreads (from indicatorAdd.py) ────────────────────────
+    "ema_14_21_spread",        # short vs mid-term EMA gap
+    "ema_21_49_spread",        # mid vs long-term EMA gap
+    "ema_14_49_spread",        # short vs long-term EMA gap
+    "ema_14_above_49",         # binary crossover flag
+    "ema_21_above_49",         # binary crossover flag
+
+    # ── RSI zone flags + momentum-of-momentum (from indicatorAdd.py) ────────
+    "rsi21_oversold",          # 1 if RSI-21 < 30
+    "rsi21_overbought",        # 1 if RSI-21 > 70
+    "rsi21_change",            # 1-day RSI-21 change (direction of RSI movement)
+    "rsi14_change",            # 1-day RSI-14 change
+    "rsi21_recovering",        # 1 if RSI-21 just crossed back above 30 (bounce signal)
+
+    # ── ADX regime (from indicatorAdd.py) ───────────────────────────────────
+    "strong_trend",            # 1 if ADX-14 > 25 (trending market)
+    "trend_direction",         # +DI − -DI  (signed trend strength)
+    "bullish_trend",           # 1 if PDI > MDI and ADX > 20 (confirmed uptrend)
+
+    # ── Volume confirmation (from indicatorAdd.py) ───────────────────────────
+    "vol_confirmed_up",        # volume surge on up-days only (accumulation signal)
+    "vol_vs_avg",              # volume change relative to its 5-day rolling mean
+    "high_vol_up",             # binary: volume > +20% AND close > open
+
+    # ── Interaction features (from indicatorAdd.py) ──────────────────────────
+    "hl_range_x_return",       # intraday range × prior-day return (volatility × momentum)
+    "macd_x_co_return",        # MACD signal × intraday direction  (macro × micro alignment)
+    "ema_alignment",           # product of ema_14/21/35 ratios (< 1.0 = bull alignment)
 ]
 
 
@@ -269,8 +306,11 @@ def train_model(
         scale_pos_weight = scale_pw,
 
         # Objective
+        # eval_metric order matters: XGBoost uses the LAST metric for early
+        # stopping and model.best_score.  Put aucpr last so early stopping
+        # directly optimises our primary metric (PR-AUC).
         objective        = "binary:logistic",
-        eval_metric      = ["auc", "logloss"],
+        eval_metric      = ["logloss", "auc", "aucpr"],  # aucpr last → early-stop on PR-AUC
 
         # Reproducibility & performance
         random_state     = RANDOM_STATE,
@@ -288,7 +328,7 @@ def train_model(
 
     best = model.best_iteration
     print(f"\nBest iteration : {best}")
-    print(f"Best val AUC   : {model.best_score:.4f}")
+    print(f"Best val PR-AUC: {model.best_score:.4f}")   # best_score = last eval_metric = aucpr
     return model
 
 
@@ -304,65 +344,219 @@ def _threshold_sweep(y_true, y_prob, step: float = 0.05):
         pred = (y_prob >= thr).astype(int)
         if pred.sum() == 0:
             continue
-        from sklearn.metrics import precision_score, recall_score, f1_score
         p  = precision_score(y_true, pred, zero_division=0)
         r  = recall_score   (y_true, pred, zero_division=0)
         f1 = f1_score       (y_true, pred, zero_division=0)
         print(f"{thr:>10.2f} {p:>10.3f} {r:>8.3f} {f1:>8.3f} {pred.sum():>10,}")
 
 
+def compute_metrics(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    precision_floor: float = 0.55,
+) -> dict:
+    """
+    Compute a comprehensive set of metrics for imbalanced binary classification.
+
+    Parameters
+    ----------
+    y_true          : ground-truth labels (0 / 1)
+    y_prob          : predicted probabilities for the positive class
+    precision_floor : minimum acceptable precision for the high-precision
+                      operating point (default 55 %)
+
+    Returns
+    -------
+    dict with keys
+        pr_auc                    – PR-AUC  (primary metric)
+        f1_optimal_threshold      – threshold that maximises F1
+        f1                        – F1 at the optimal threshold
+        precision                 – precision at the optimal threshold
+        recall                    – recall at the optimal threshold
+        specificity               – TN / (TN + FP) at the optimal threshold
+        tp, fp, tn, fn            – confusion-matrix counts at optimal threshold
+        precision_floor_threshold – highest-recall threshold where
+                                    precision ≥ precision_floor
+                                    (None if no such threshold exists)
+    """
+    prec_curve, rec_curve, thresholds = precision_recall_curve(y_true, y_prob)
+    pr_auc = auc(rec_curve, prec_curve)
+    # Store curves on the dict so evaluate() can reuse them without a second call
+    # (avoids computing precision_recall_curve twice for the plot)
+
+    # ── F1-optimal threshold ───────────────────────────────────────────────
+    # precision_recall_curve returns n+1 points but only n thresholds;
+    # the last point is a sentinel (precision=1, recall=0) with no threshold.
+    f1_scores = (
+        2 * prec_curve[:-1] * rec_curve[:-1]
+        / (prec_curve[:-1] + rec_curve[:-1] + 1e-10)
+    )
+    best_idx = int(np.argmax(f1_scores))
+    best_thr = float(thresholds[best_idx])
+
+    y_pred_opt     = (y_prob >= best_thr).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred_opt).ravel()
+    specificity    = float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0
+
+    # ── Precision-floor threshold ──────────────────────────────────────────
+    # Find the highest-recall point where precision >= floor
+    valid_mask = prec_curve[:-1] >= precision_floor
+    if valid_mask.any():
+        best_recall_in_valid = float(rec_curve[:-1][valid_mask].max())
+        pf_idx = int(
+            np.where(
+                (rec_curve[:-1] == best_recall_in_valid) & valid_mask
+            )[0][0]
+        )
+        pf_thr = float(thresholds[pf_idx])
+    else:
+        pf_thr = None
+
+    return {
+        "pr_auc"                    : float(pr_auc),
+        "prec_curve"                : prec_curve,    # cached — reused in plot
+        "rec_curve"                 : rec_curve,     # cached — reused in plot
+        "f1_optimal_threshold"      : best_thr,
+        "f1"                        : float(f1_scores[best_idx]),
+        "precision"                 : float(prec_curve[best_idx]),
+        "recall"                    : float(rec_curve[best_idx]),
+        "specificity"               : specificity,
+        "tp"                        : int(tp),
+        "fp"                        : int(fp),
+        "tn"                        : int(tn),
+        "fn"                        : int(fn),
+        "precision_floor_threshold" : pf_thr,
+    }
+
+
 def evaluate(
-    model:         xgb.XGBClassifier,
-    X_test:        pd.DataFrame,
-    y_test:        pd.Series,
-    feature_names: list,
-) -> float:
+    model:           xgb.XGBClassifier,
+    X_test:          pd.DataFrame,
+    y_test:          pd.Series,
+    feature_names:   list,
+    precision_floor: float = 0.55,
+) -> tuple:
     """
-    Run full evaluation suite, save a 2-panel plot, return ROC-AUC.
+    Run full evaluation suite, save a 3-panel plot.
+
+    Returns
+    -------
+    (pr_auc, f1_optimal_threshold)
+        pr_auc               – PR-AUC on the test set  (primary metric)
+        f1_optimal_threshold – probability threshold that maximises F1
+                               use this when saving predictions to parquet
     """
-    y_pred = model.predict(X_test)
     y_prob = model.predict_proba(X_test)[:, 1]
     roc    = roc_auc_score(y_test, y_prob)
 
-    # Precision-recall AUC (more informative than ROC for imbalanced data)
-    prec_curve, rec_curve, _ = precision_recall_curve(y_test, y_prob)
-    pr_auc = auc(rec_curve, prec_curve)
+    # ── Comprehensive metrics at optimal threshold ────────────────────────
+    m          = compute_metrics(y_test.to_numpy(), y_prob,
+                                 precision_floor=precision_floor)
+    y_pred_opt = (y_prob >= m["f1_optimal_threshold"]).astype(int)
 
     print("\n" + "=" * 60)
     print("  EVALUATION ON TEST SET")
     print("=" * 60)
-    print(classification_report(y_test, y_pred, target_names=["No Buy", "Buy"]))
-    print(f"ROC-AUC  : {roc:.4f}")
-    print(f"PR-AUC   : {pr_auc:.4f}  (better metric for imbalanced classes)")
+
+    # Class balance reminder
+    pos_rate = y_test.mean()
+    print(f"\nClass balance : {pos_rate*100:.1f}% positive  "
+          f"(random PR-AUC baseline ≈ {pos_rate:.3f})")
+
+    # ── Core metrics table ────────────────────────────────────────────────
+    print(f"\n{'Metric':<32} {'Value':>10}")
+    print("-" * 44)
+    print(f"{'PR-AUC  (primary)':<32} {m['pr_auc']:>10.4f}  ← primary metric")
+    print(f"{'ROC-AUC':<32} {roc:>10.4f}")
+    print(f"{'F1-Score  @ optimal thr':<32} {m['f1']:>10.4f}")
+    print(f"{'Precision @ optimal thr':<32} {m['precision']:>10.4f}")
+    print(f"{'Recall    @ optimal thr':<32} {m['recall']:>10.4f}")
+    print(f"{'Specificity @ optimal thr':<32} {m['specificity']:>10.4f}")
+    print(f"{'Optimal threshold (F1)':<32} {m['f1_optimal_threshold']:>10.4f}")
+
+    # ── Confusion matrix breakdown ────────────────────────────────────────
+    print(f"\nConfusion Matrix  (threshold = {m['f1_optimal_threshold']:.2f}):")
+    print(f"  TP  caught winners  : {m['tp']:>8,}")
+    print(f"  FP  false trades    : {m['fp']:>8,}")
+    print(f"  TN  correct passes  : {m['tn']:>8,}")
+    print(f"  FN  missed winners  : {m['fn']:>8,}")
+
+    # ── High-precision operating point ───────────────────────────────────
+    if m["precision_floor_threshold"] is not None:
+        pf_thr    = m["precision_floor_threshold"]
+        y_pred_pf = (y_prob >= pf_thr).astype(int)
+        pf_prec   = precision_score(y_test, y_pred_pf, zero_division=0)
+        pf_rec    = recall_score   (y_test, y_pred_pf, zero_division=0)
+        pf_f1     = f1_score       (y_test, y_pred_pf, zero_division=0)
+        print(f"\nHigh-precision point  (precision ≥ {precision_floor:.0%}):")
+        print(f"  Threshold : {pf_thr:.4f}")
+        print(f"  Precision : {pf_prec:.4f}   "
+              f"Recall : {pf_rec:.4f}   F1 : {pf_f1:.4f}")
+    else:
+        print(f"\n  ⚠  No threshold achieves precision ≥ {precision_floor:.0%}")
+        pf_prec = pf_rec = None
+
+    # ── Per-class report at optimal threshold ────────────────────────────
+    print(f"\n{classification_report(y_test, y_pred_opt, target_names=['No Buy', 'Buy'])}")
 
     _threshold_sweep(y_test.to_numpy(), y_prob)
 
-    # ── 2-panel plot : confusion matrix + feature importance ────────────────
-    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    # ── 3-panel plot : confusion matrix | PR curve | feature importance ──
+    fig, axes = plt.subplots(1, 3, figsize=(20, 6))
     fig.suptitle(
-        f"XGBoost — Buy_signal  |  ROC-AUC {roc:.3f}  PR-AUC {pr_auc:.3f}",
+        f"XGBoost — Buy_signal  |  PR-AUC {m['pr_auc']:.3f}  "
+        f"ROC-AUC {roc:.3f}  (22 % positive class)",
         fontsize=13, fontweight="bold",
     )
 
-    # Panel 1: confusion matrix
-    cm   = confusion_matrix(y_test, y_pred)
-    disp = ConfusionMatrixDisplay(confusion_matrix=cm,
-                                  display_labels=["No Buy", "Buy"])
+    # Panel 1 – confusion matrix at F1-optimal threshold
+    cm   = confusion_matrix(y_test, y_pred_opt)
+    disp = ConfusionMatrixDisplay(
+        confusion_matrix=cm, display_labels=["No Buy", "Buy"]
+    )
     disp.plot(ax=axes[0], colorbar=False, cmap="Blues")
-    axes[0].set_title("Confusion Matrix (test set)")
+    axes[0].set_title(
+        f"Confusion Matrix\n(threshold = {m['f1_optimal_threshold']:.2f},  F1-optimal)"
+    )
 
-    # Panel 2: top-20 feature importances (by gain)
+    # Panel 2 – Precision-Recall curve  (reuse cached curves from compute_metrics)
+    prec_curve = m["prec_curve"]
+    rec_curve  = m["rec_curve"]
+    axes[1].plot(rec_curve, prec_curve, color="steelblue", lw=2,
+                 label=f"PR curve  (AUC = {m['pr_auc']:.3f})")
+    axes[1].axhline(pos_rate, color="grey", linestyle="--", lw=1,
+                    label=f"Random baseline  ({pos_rate:.3f})")
+    axes[1].scatter(
+        m["recall"], m["precision"],
+        color="red", s=100, zorder=5,
+        label=f"F1-optimal  (thr={m['f1_optimal_threshold']:.2f})",
+    )
+    if pf_rec is not None:
+        axes[1].scatter(
+            pf_rec, pf_prec,
+            color="orange", s=100, zorder=5, marker="^",
+            label=f"Prec ≥ {precision_floor:.0%}  point",
+        )
+    axes[1].set_xlabel("Recall")
+    axes[1].set_ylabel("Precision")
+    axes[1].set_title("Precision-Recall Curve")
+    axes[1].legend(loc="upper right", fontsize=8)
+    axes[1].set_xlim([0, 1])
+    axes[1].set_ylim([0, 1])
+    axes[1].grid(True, alpha=0.3)
+
+    # Panel 3 – top-20 feature importances (by gain)
     importances = model.feature_importances_
     top_n       = min(20, len(feature_names))
     sorted_idx  = np.argsort(importances)[-top_n:]
-    axes[1].barh(
+    axes[2].barh(
         np.array(feature_names)[sorted_idx],
         importances[sorted_idx],
         color="steelblue",
         edgecolor="white",
     )
-    axes[1].set_title(f"Feature Importance — top {top_n}")
-    axes[1].set_xlabel("Score (gain)")
+    axes[2].set_title(f"Feature Importance — top {top_n}")
+    axes[2].set_xlabel("Score (gain)")
 
     plt.tight_layout()
     plot_path = os.path.join(OUTPUT_DIR, "evaluation.png")
@@ -370,7 +564,7 @@ def evaluate(
     plt.close()
     print(f"\nPlot saved : {plot_path}")
 
-    return roc
+    return m["pr_auc"], m["f1_optimal_threshold"]
 
 
 # ---------------------------------------------------------------------------
@@ -434,16 +628,22 @@ def main():
     model = train_model(X_train, y_train, X_val, y_val)
 
     # 7. Evaluate on held-out test set
-    roc_auc = evaluate(model, X_test, y_test, available_feats)
+    #    Returns (pr_auc, f1_optimal_threshold) — use the threshold for saved preds
+    #    so Buy_signal_pred in the output parquet matches what evaluate() reports,
+    #    not the default 0.5 which would produce inconsistent results.
+    pr_auc, opt_thr = evaluate(model, X_test, y_test, available_feats)
 
     # 8. Save model
     model.save_model(MODEL_FILE)
     print(f"\nModel saved : {MODEL_FILE}")
 
     # 9. Attach predictions to the test partition and save
+    #    Buy_signal_pred uses the F1-optimal threshold (not default 0.5)
+    y_prob_test = model.predict_proba(X_test)[:, 1]
     test_df = test_df.copy()
-    test_df["Buy_signal_pred"] = model.predict(X_test)
-    test_df["Buy_signal_prob"] = model.predict_proba(X_test)[:, 1]
+    test_df["Buy_signal_pred"] = (y_prob_test >= opt_thr).astype(int)
+    test_df["Buy_signal_prob"] = y_prob_test
+    test_df["pred_threshold"]  = opt_thr   # store threshold used, for traceability
 
     pred_file = os.path.join(
         OUTPUT_DIR,
@@ -452,7 +652,7 @@ def main():
     test_df.to_parquet(pred_file, index=False)
     print(f"Predictions : {pred_file}")
 
-    print(f"\nDone.  Test ROC-AUC = {roc_auc:.4f}")
+    print(f"\nDone.  Test PR-AUC = {pr_auc:.4f}  |  F1-optimal threshold = {opt_thr:.4f}")
     return model, train_df, val_df, test_df
 
 

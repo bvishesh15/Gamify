@@ -14,6 +14,16 @@ Equity columns   : date, symbol, isin, company_name, open, high, low,
                    + pdi_14, mdi_14, adx_14
                    + pdi_21, mdi_21, adx_21
                    + macd, macd_signal, macd_hist
+                   + hl_range_vol_weighted, hl_range_ma_5day, hl_range_vs_avg
+                   + ema_14_21_spread, ema_21_49_spread, ema_14_49_spread
+                   + ema_14_above_49, ema_21_above_49
+                   + rsi21_oversold, rsi21_overbought, rsi21_change
+                   + rsi14_change, rsi21_recovering
+                   + strong_trend, trend_direction, bullish_trend
+                   + co_return_pct, volume_change, vol_confirmed_up
+                   + vol_vs_avg, high_vol_up
+                   + hl_range_x_return, macd_x_co_return
+                   + ema_alignment  (< 1.0 = bull alignment, > 1.0 = bear alignment)
                    + Buy_signal
 
 Index columns    : date, index_name, open, high, low, close,
@@ -24,6 +34,16 @@ Index columns    : date, index_name, open, high, low, close,
                    + pdi_14, mdi_14, adx_14
                    + pdi_21, mdi_21, adx_21
                    + macd, macd_signal, macd_hist
+                   + hl_range_vol_weighted, hl_range_ma_5day, hl_range_vs_avg
+                   + ema_14_21_spread, ema_21_49_spread, ema_14_49_spread
+                   + ema_14_above_49, ema_21_above_49
+                   + rsi21_oversold, rsi21_overbought, rsi21_change
+                   + rsi14_change, rsi21_recovering
+                   + strong_trend, trend_direction, bullish_trend
+                   + co_return_pct, volume_change, vol_confirmed_up
+                   + vol_vs_avg, high_vol_up
+                   + hl_range_x_return, macd_x_co_return
+                   + ema_alignment  (< 1.0 = bull alignment, > 1.0 = bear alignment)
                    + Buy_signal
 """
 
@@ -474,6 +494,341 @@ def add_macd(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
     return df
 
 
+def add_derived_features(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
+    """
+    Add engineered features derived from price, volume, and indicator columns.
+
+    All features are look-ahead safe — they use only same-day or past data.
+    Call this AFTER add_ema / add_rsi / add_adx / add_macd so that all
+    upstream indicator columns are available.
+
+    Features added
+    --------------
+    Volatility × Volume
+        hl_range_vol_weighted  – intraday range confirmed by volume participation
+        hl_range_ma_5day       – 5-day rolling mean of intraday range (volatility regime)
+        hl_range_vs_avg        – today's range relative to its 5-day average (spike detector)
+
+    EMA crossovers
+        ema_14_21_spread       – short minus mid-term EMA spread
+        ema_21_49_spread       – mid minus long-term EMA spread
+        ema_14_49_spread       – short minus long-term EMA spread
+        ema_14_above_49        – 1 if short EMA is above long EMA (binary trend flag)
+        ema_21_above_49        – 1 if mid EMA is above long EMA  (binary trend flag)
+
+    RSI zones & momentum
+        rsi21_oversold         – 1 if RSI-21 < 30  (oversold zone)
+        rsi21_overbought       – 1 if RSI-21 > 70  (overbought zone)
+        rsi21_change           – 1-day change in RSI-21 (momentum-of-momentum)
+        rsi14_change           – 1-day change in RSI-14
+        rsi21_recovering       – 1 if RSI-21 just crossed back above 30 (bounce signal)
+
+    ADX regime
+        strong_trend           – 1 if ADX-14 > 25  (trending market)
+        trend_direction        – +DI minus -DI  (signed trend strength)
+        bullish_trend          – 1 if PDI > MDI and ADX > 20 (confirmed uptrend)
+
+    Volume confirmation
+        co_return_pct          – (close - open) / open  (intraday directional return)
+        volume_change          – daily volume pct-change per symbol
+        vol_confirmed_up       – volume_change when direction is positive, else 0
+        vol_vs_avg             – volume_change minus its 5-day rolling mean (relative surge)
+        high_vol_up            – 1 if volume surged >20 % AND close > open
+
+    Interaction features
+        hl_range_x_return      – intraday range × prior-day return (volatility × momentum)
+        macd_x_co_return       – MACD signal × intraday direction  (macro × micro momentum)
+        ema_alignment          – product of ema_14/close, ema_21/close, ema_35/close
+                                 (< 1.0 = price above all short EMAs → bull alignment;
+                                  > 1.0 = price below all short EMAs → bear alignment;
+                                  always positive — signal is in deviation from 1.0)
+    """
+    df = df.sort_values([group_col, "date"]).reset_index(drop=True)
+
+    # ── Safe denominators ────────────────────────────────────────────────────
+    safe_close = df["close"].where(df["close"] != 0, np.nan)
+    safe_open  = df["open" ].where(df["open"]  != 0, np.nan)
+
+    # ── Intermediate columns (reused across features) ────────────────────────
+    #
+    # NOTE: hl_range_pct is kept as a pure (unweighted) range on purpose.
+    # hl_range_vol_weighted multiplies it by volume_change, which can go
+    # negative (when today's volume < yesterday's).  If we rolled the
+    # volume-weighted version instead, its 5-day mean could be near zero or
+    # negative on quiet stretches, making the spike-detector ratio
+    # (hl_range_vs_avg = hl_range_pct / rolling_mean) meaningless or explosive.
+    # Keeping the base signal pure ensures the ratio always answers:
+    # "Is today's intraday range unusually large for this stock?"
+    #
+    hl_range_pct  = (df["high"] - df["low"]) / safe_close          # intraday range
+    co_return_pct = (df["close"] - df["open"]) / safe_open         # intraday direction
+    volume_change = (
+        df.groupby(group_col, sort=False)["volume"]
+        .pct_change()
+        .replace([np.inf, -np.inf], np.nan)
+    )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 1 — hl_range_vol_weighted
+    # High intraday range + high volume  →  conviction move (large positive)
+    # High intraday range + low  volume  →  noise / whipsaw (negative product)
+    # Clipped to ±10 to suppress penny-stock and data-error extremes.
+    # ════════════════════════════════════════════════════════════════════════
+    df["hl_range_vol_weighted"] = (hl_range_pct * volume_change).clip(-10, 10)
+    print("  Added hl_range_vol_weighted")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 2 — hl_range_ma_5day  +  hl_range_vs_avg
+    #
+    # hl_range_ma_5day: 5-day rolling mean of the PURE intraday range.
+    # Captures the stock's typical volatility regime (what is "normal" for it).
+    #
+    # hl_range_vs_avg: today's range divided by that rolling mean.
+    #   > 1.5  → volatility spike  → potential breakout candidate
+    #   ~ 1.0  → normal session
+    #   < 0.7  → volatility squeeze → big move may follow
+    #
+    # shift(1) before rolling ensures today's range never leaks into its own
+    # average (lookahead prevention).  min_periods=3 allows the feature to
+    # start producing values after just 3 days of history instead of 5,
+    # reducing NaN rows at the beginning of each symbol's series.
+    #
+    # +1e-8 guard on the denominator prevents division-by-zero for any
+    # symbol whose rolling average is exactly 0.
+    # ════════════════════════════════════════════════════════════════════════
+    # Use a temporary column so groupby().transform() can reference hl_range_pct
+    df["_hl_tmp"] = hl_range_pct
+    hl_range_ma_5d = (
+        df.groupby(group_col, sort=False)["_hl_tmp"]
+        .transform(lambda x: x.shift(1).rolling(5, min_periods=3).mean())
+    )
+    df["hl_range_ma_5day"] = hl_range_ma_5d
+    # Clip to [0, 10]: ratio is always non-negative (range / avg range), and
+    # capping at 10x prevents thinly-traded stocks with near-zero rolling
+    # averages from producing extreme values (e.g. 0.05 / 0.0001 = 500).
+    df["hl_range_vs_avg"]  = (hl_range_pct / (hl_range_ma_5d + 1e-8)).clip(0, 10)
+    df.drop(columns=["_hl_tmp"], inplace=True)
+    print("  Added hl_range_ma_5day, hl_range_vs_avg")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 3 — EMA crossover spreads
+    #
+    # The existing ema_*_ratio features (in build_features) each measure one
+    # EMA's distance from today's close.  These spreads measure the distance
+    # BETWEEN EMAs — the core crossover signal that raw ratios cannot capture.
+    #
+    #   ema_14_21_spread  > 0  →  short-term momentum above mid-term (early signal)
+    #   ema_21_49_spread  > 0  →  mid-term trend confirmed above long-term
+    #   ema_14_49_spread  > 0  →  full bull alignment (short well above long)
+    #   ema_14_above_49   = 1  →  binary crossover flag for clean tree splits
+    #   ema_21_above_49   = 1  →  binary crossover flag (mid vs long-term)
+    #
+    # No clipping needed — spreads are in price units and XGBoost's split-based
+    # learning handles cross-stock scale differences naturally.
+    # ════════════════════════════════════════════════════════════════════════
+    df["ema_14_21_spread"] = df["ema_14"] - df["ema_21"]
+    df["ema_21_49_spread"] = df["ema_21"] - df["ema_49"]
+    df["ema_14_49_spread"] = df["ema_14"] - df["ema_49"]
+    df["ema_14_above_49"]  = (df["ema_14"] > df["ema_49"]).astype(int)
+    df["ema_21_above_49"]  = (df["ema_21"] > df["ema_49"]).astype(int)
+    print("  Added ema_14_21_spread, ema_21_49_spread, ema_14_49_spread, "
+          "ema_14_above_49, ema_21_above_49")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 4 — RSI zone flags + momentum-of-momentum
+    #
+    # rsi21_oversold / rsi21_overbought
+    #   The raw RSI value already enters the model, but being *inside* an
+    #   extreme zone is a qualitatively different condition.  RSI=32 and
+    #   RSI=68 both look "neutral" to a split on the raw number; zone flags
+    #   give the model a clean binary boundary to cut on.
+    #
+    # rsi21_change / rsi14_change
+    #   Momentum-of-momentum: RSI at 45 and rising is a very different setup
+    #   from RSI at 45 and falling.  The daily change captures the direction
+    #   of RSI movement as an early reversal / continuation signal.
+    #
+    # rsi21_recovering
+    #   The classic "bounce from oversold" setup — RSI just crossed back above
+    #   30 after being oversold.  One of the strongest buy setups in technical
+    #   analysis.  Example:
+    #       yesterday rsi_21 = 27  (oversold)
+    #       today     rsi_21 = 33  (just recovered)  →  rsi21_recovering = 1
+    #
+    # All inputs come from pre-computed rsi_21 / rsi_14 columns (no lookahead).
+    # ════════════════════════════════════════════════════════════════════════
+    df["rsi21_oversold"]   = (df["rsi_21"] < 30).astype(int)
+    df["rsi21_overbought"] = (df["rsi_21"] > 70).astype(int)
+    df["rsi21_change"]     = df.groupby(group_col, sort=False)["rsi_21"].diff()
+    df["rsi14_change"]     = df.groupby(group_col, sort=False)["rsi_14"].diff()
+    df["rsi21_recovering"] = (
+        (df["rsi_21"] > 30) &
+        (df.groupby(group_col, sort=False)["rsi_21"].shift(1) < 30)
+    ).astype(int)
+    print("  Added rsi21_oversold, rsi21_overbought, rsi21_change, "
+          "rsi14_change, rsi21_recovering")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 5 — ADX regime features
+    #
+    # strong_trend
+    #   ADX measures trend STRENGTH, not direction.  ADX > 25 means the market
+    #   is genuinely trending (up or down), not chopping sideways.  Other
+    #   signals (EMA crossovers, RSI) are far more reliable in trending markets,
+    #   so this flag gives the model important context on signal quality.
+    #
+    # trend_direction  (+DI − -DI)
+    #   pdi_14 and mdi_14 already exist as separate columns, but their
+    #   difference encodes signed trend strength in a single continuous value:
+    #       +20 → strong uptrend   |   −20 → strong downtrend   |   0 → neutral
+    #   This is more informative than either DI line alone.
+    #
+    # bullish_trend
+    #   The most actionable flag: PDI > MDI (upward direction) AND ADX > 20
+    #   (real momentum behind it).  PDI > MDI alone can be noise in a ranging
+    #   market; the ADX filter confirms the move has conviction.
+    #
+    # All inputs from pre-computed pdi_14 / mdi_14 / adx_14 (no lookahead).
+    # ════════════════════════════════════════════════════════════════════════
+    df["strong_trend"]    = (df["adx_14"] > 25).astype(int)
+    df["trend_direction"] = df["pdi_14"] - df["mdi_14"]
+    df["bullish_trend"]   = (
+        (df["pdi_14"] > df["mdi_14"]) & (df["adx_14"] > 20)
+    ).astype(int)
+    print("  Added strong_trend, trend_direction, bullish_trend")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 6 — Volume confirmation features
+    #
+    # co_return_pct / volume_change
+    #   Currently computed only inside build_features() in xgboost_buy_signal.py
+    #   and never persisted to parquet.  Storing them here makes them available
+    #   for the interaction features below and for any downstream consumer.
+    #
+    # vol_confirmed_up
+    #   Volume surge on an UP day only.  A volume spike on a down day is
+    #   distribution (selling pressure); on an up day it is accumulation
+    #   (buying demand).  Setting the value to 0 on down days isolates the
+    #   bullish volume signal cleanly:
+    #       Up day   + volume surge  →  positive value  (strong demand)
+    #       Down day + volume surge  →  0               (selling, ignored here)
+    #
+    # vol_vs_avg
+    #   Volume relative to its own recent baseline (5-day rolling mean).
+    #   Removes each stock's structural volume level so a sudden surge stands
+    #   out even for stocks that habitually trade at high or low volume.
+    #   shift(1) before rolling prevents today's volume leaking into its average.
+    #
+    # high_vol_up
+    #   Binary flag: volume rose > 20 % AND close > open.
+    #   The simplest, cleanest "strong buying day" signal — no continuous
+    #   scaling, just a flag the model can split on directly.
+    #
+    # All clipped to ±10 to suppress penny-stock / news-day extremes.
+    # ════════════════════════════════════════════════════════════════════════
+    df["co_return_pct"] = co_return_pct
+    df["volume_change"] = volume_change.clip(-10, 10)
+
+    # Wrap in pd.Series to preserve index alignment (np.where drops pandas index)
+    df["vol_confirmed_up"] = pd.Series(
+        np.where(co_return_pct > 0, volume_change, 0.0),
+        index=df.index,
+    ).clip(-10, 10)
+
+    df["_vol_tmp"] = volume_change
+    vol_ma_5d = (
+        df.groupby(group_col, sort=False)["_vol_tmp"]
+        .transform(lambda x: x.shift(1).rolling(5, min_periods=3).mean())
+    )
+    df["vol_vs_avg"] = (volume_change - vol_ma_5d).clip(-10, 10)
+    df.drop(columns=["_vol_tmp"], inplace=True)
+
+    df["high_vol_up"] = (
+        (volume_change > 0.2) & (co_return_pct > 0)
+    ).astype(int)
+    print("  Added co_return_pct, volume_change, vol_confirmed_up, "
+          "vol_vs_avg, high_vol_up")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 7a — hl_range_x_return  (volatility × momentum)
+    #
+    # return_lag_1 = today's close vs yesterday's close (per symbol).
+    # Multiplied by hl_range_pct it encodes whether a volatile day was
+    # directionally bullish or bearish:
+    #   High range + positive return  →  large positive  (strong up move)
+    #   High range + negative return  →  large negative  (strong down move)
+    #   Low  range + any return       →  near zero       (quiet, no signal)
+    #
+    # The model sees hl_range_pct and return_lag_1 independently today; this
+    # feature makes their joint effect explicit in a single number, saving
+    # the model from needing deep tree interactions to discover it.
+    #
+    # Clipped to ±1 — both inputs are fractions so the product is already
+    # small; clip guards against penny-stock extremes only.
+    # ════════════════════════════════════════════════════════════════════════
+    return_lag_1 = (
+        df.groupby(group_col, sort=False)["close"]
+        .pct_change(1)
+        .replace([np.inf, -np.inf], np.nan)
+    )
+    df["hl_range_x_return"] = (hl_range_pct * return_lag_1).clip(-1, 1)
+    print("  Added hl_range_x_return")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 7b — macd_x_co_return  (macro momentum × intraday direction)
+    #
+    # macd_signal is a multi-week trend indicator (EMA of the 12/26 MACD line).
+    # co_return_pct is today's intraday direction (close vs open).
+    # Their product answers: is today's intraday behaviour ALIGNED with the
+    # macro trend?
+    #
+    #   Bullish macro + up day   →  large positive  (full alignment)
+    #   Bullish macro + down day →  large negative  (intraday pullback in uptrend)
+    #   Bearish macro + up day   →  large negative  (counter-trend bounce)
+    #   Neutral macro            →  near zero       (no macro context)
+    #
+    # macd_signal is in raw price units (₹) and varies across stocks, so we
+    # normalise by close (= macd_signal_norm) before multiplying.  This makes
+    # the feature scale-invariant and comparable across all symbols.
+    #
+    # macd_signal chosen over macd_hist because the signal line is smoother
+    # (9-day EMA of MACD) and gives a more stable read of macro direction.
+    #
+    # Clipped to ±0.1 — both inputs are small fractions after normalisation.
+    # ════════════════════════════════════════════════════════════════════════
+    macd_signal_norm = df["macd_signal"] / safe_close
+    df["macd_x_co_return"] = (macd_signal_norm * co_return_pct).clip(-0.1, 0.1)
+    print("  Added macd_x_co_return")
+
+    # ════════════════════════════════════════════════════════════════════════
+    # FEATURE 7c — ema_alignment  (unanimous EMA bull/bear alignment)
+    #
+    # Each term is an EMA ratio: EMA / close.
+    #   < 1.0  →  EMA is below close  (price is above that average — bullish)
+    #   > 1.0  →  EMA is above close  (price is below that average — bearish)
+    #
+    # The PRODUCT of three ratios amplifies unanimous alignment:
+    #   All three < 1.0  →  product clearly below 1.0  (strong bull alignment)
+    #   All three > 1.0  →  product clearly above 1.0  (strong bear alignment)
+    #   Mixed signals    →  product pulled toward 1.0   (no clear alignment)
+    #
+    # The product is preferred over a sum because it naturally penalises mixed
+    # signals — one disagreeing EMA drags the product back to neutral, while
+    # a sum would still show a positive bias.
+    #
+    # No clipping needed — each ratio hovers near 1.0 so the product stays
+    # naturally bounded even without explicit limits.
+    # ════════════════════════════════════════════════════════════════════════
+    df["ema_alignment"] = (
+        (df["ema_14"] / safe_close) *
+        (df["ema_21"] / safe_close) *
+        (df["ema_35"] / safe_close)
+    )
+    print("  Added ema_alignment")
+
+    return df
+
+
 def add_buy_signal(
     df: pd.DataFrame,
     group_col: str,
@@ -585,6 +940,9 @@ def process_equity() -> pd.DataFrame:
     print("  Adding MACD indicators...")
     df = add_macd(df, group_col="symbol")
 
+    print("  Adding derived features...")
+    df = add_derived_features(df, group_col="symbol")
+
     print("  Adding Buy_signal target variable...")
     df = add_buy_signal(df, group_col="symbol")
 
@@ -624,6 +982,9 @@ def process_index() -> pd.DataFrame:
 
     print("  Adding MACD indicators...")
     df = add_macd(df, group_col="index_name")
+
+    print("  Adding derived features...")
+    df = add_derived_features(df, group_col="index_name")
 
     print("  Adding Buy_signal target variable...")
     df = add_buy_signal(df, group_col="index_name")
