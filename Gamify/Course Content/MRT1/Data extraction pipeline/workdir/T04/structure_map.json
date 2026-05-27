@@ -1,0 +1,610 @@
+{
+  "topic_id": "T04",
+  "page_start": 95,
+  "page_end": 123,
+  "nodes": [
+    {
+      "node_type": "intro",
+      "title": "Topic 4 Principles of mortgage and property law",
+      "page_start": 96,
+      "page_end": 96,
+      "section_number": "",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "activity",
+      "title": "Think...",
+      "page_start": 96,
+      "page_end": 96,
+      "section_number": "",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "section",
+      "title": "4.1 Introduction",
+      "page_start": 96,
+      "page_end": 97,
+      "section_number": "4.1",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "definition",
+      "title": "Conveyance",
+      "page_start": 97,
+      "page_end": 97,
+      "section_number": "",
+      "parent_section_number": "4.1",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "definition",
+      "title": "Mortgage and mortgagor",
+      "page_start": 97,
+      "page_end": 97,
+      "section_number": "",
+      "parent_section_number": "4.1",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 1",
+      "page_start": 97,
+      "page_end": 97,
+      "section_number": "",
+      "parent_section_number": "4.1",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "section",
+      "title": "4.2 What is the basis of modern property law?",
+      "page_start": 97,
+      "page_end": 99,
+      "section_number": "4.2",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "activity",
+      "title": "Think...",
+      "page_start": 97,
+      "page_end": 97,
+      "section_number": "",
+      "parent_section_number": "4.2",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.1 The three significant property acts of 1925",
+      "page_start": 98,
+      "page_end": 98,
+      "section_number": "",
+      "parent_section_number": "4.2",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "definition",
+      "title": "In possession",
+      "page_start": 98,
+      "page_end": 98,
+      "section_number": "",
+      "parent_section_number": "4.2",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "definition",
+      "title": "Term of years absolute",
+      "page_start": 98,
+      "page_end": 98,
+      "section_number": "",
+      "parent_section_number": "4.2",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "in_brief",
+      "title": "In brief",
+      "page_start": 99,
+      "page_end": 99,
+      "section_number": "",
+      "parent_section_number": "4.2",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 2",
+      "page_start": 99,
+      "page_end": 99,
+      "section_number": "",
+      "parent_section_number": "4.2",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "section",
+      "title": "4.3 Types of mortgage",
+      "page_start": 100,
+      "page_end": 102,
+      "section_number": "4.3",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "important",
+      "title": "Scottish mortgages",
+      "page_start": 100,
+      "page_end": 100,
+      "section_number": "",
+      "parent_section_number": "4.3",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.3.1 What are second and subsequent mortgages?",
+      "page_start": 100,
+      "page_end": 101,
+      "section_number": "4.3.1",
+      "parent_section_number": "4.3",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "important",
+      "title": "Important",
+      "page_start": 101,
+      "page_end": 101,
+      "section_number": "",
+      "parent_section_number": "4.3.1",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.3.2 How is the priority of charges determined?",
+      "page_start": 101,
+      "page_end": 102,
+      "section_number": "4.3.2",
+      "parent_section_number": "4.3",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "in_brief",
+      "title": "In brief",
+      "page_start": 101,
+      "page_end": 101,
+      "section_number": "",
+      "parent_section_number": "4.3.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.2 Ranking of mortgage charges",
+      "page_start": 102,
+      "page_end": 102,
+      "section_number": "",
+      "parent_section_number": "4.3.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 3",
+      "page_start": 102,
+      "page_end": 102,
+      "section_number": "",
+      "parent_section_number": "4.3.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "section",
+      "title": "4.4 Types of joint property ownership",
+      "page_start": 102,
+      "page_end": 108,
+      "section_number": "4.4",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "activity",
+      "title": "Examples: legal and equitable owners",
+      "page_start": 103,
+      "page_end": 103,
+      "section_number": "",
+      "parent_section_number": "4.4",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.4.1 Joint tenancy",
+      "page_start": 104,
+      "page_end": 104,
+      "section_number": "4.4.1",
+      "parent_section_number": "4.4",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "definition",
+      "title": "Tenancy/tenant",
+      "page_start": 104,
+      "page_end": 104,
+      "section_number": "",
+      "parent_section_number": "4.4.1",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.3 Joint tenancy",
+      "page_start": 104,
+      "page_end": 104,
+      "section_number": "",
+      "parent_section_number": "4.4.1",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.4.2 Tenancy in common",
+      "page_start": 104,
+      "page_end": 108,
+      "section_number": "4.4.2",
+      "parent_section_number": "4.4",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.4 Tenants in common",
+      "page_start": 105,
+      "page_end": 105,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Important",
+      "page_start": 106,
+      "page_end": 106,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "A hidden trap?",
+      "page_start": 107,
+      "page_end": 107,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Joint ownership \u2013 Scotland",
+      "page_start": 107,
+      "page_end": 107,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 4",
+      "page_start": 108,
+      "page_end": 108,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 5",
+      "page_start": 108,
+      "page_end": 108,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "case_study",
+      "title": "Case study: tenancy in common",
+      "page_start": 108,
+      "page_end": 109,
+      "section_number": "",
+      "parent_section_number": "4.4.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "section",
+      "title": "4.5 How does land tenure work?",
+      "page_start": 109,
+      "page_end": 122,
+      "section_number": "4.5",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "important",
+      "title": "Land tenure \u2013 Scotland",
+      "page_start": 109,
+      "page_end": 109,
+      "section_number": "",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "definition",
+      "title": "Tenure",
+      "page_start": 109,
+      "page_end": 109,
+      "section_number": "",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.1 Freehold estate",
+      "page_start": 109,
+      "page_end": 111,
+      "section_number": "4.5.1",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "in_brief",
+      "title": "In brief: What factors might affect freehold rights?",
+      "page_start": 109,
+      "page_end": 110,
+      "section_number": "",
+      "parent_section_number": "4.5.1",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "in_brief",
+      "title": "In brief: Flying freehold: a property nightmare?",
+      "page_start": 110,
+      "page_end": 110,
+      "section_number": "",
+      "parent_section_number": "4.5.1",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Important",
+      "page_start": 110,
+      "page_end": 111,
+      "section_number": "",
+      "parent_section_number": "4.5.1",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.2 Leasehold estate",
+      "page_start": 111,
+      "page_end": 114,
+      "section_number": "4.5.2",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.5 How does leasehold operate?",
+      "page_start": 111,
+      "page_end": 111,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Ground rent and leasehold houses",
+      "page_start": 112,
+      "page_end": 112,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "in_brief",
+      "title": "In brief: Leaseholders: restrictions and responsibilities",
+      "page_start": 112,
+      "page_end": 112,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Note on leasehold",
+      "page_start": 112,
+      "page_end": 113,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "activity",
+      "title": "Example: lease term",
+      "page_start": 113,
+      "page_end": 113,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Buying and selling property with a short lease",
+      "page_start": 113,
+      "page_end": 114,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "definition",
+      "title": "Vendor",
+      "page_start": 114,
+      "page_end": 114,
+      "section_number": "",
+      "parent_section_number": "4.5.2",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.3 What is commonhold?",
+      "page_start": 114,
+      "page_end": 116,
+      "section_number": "4.5.3",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.6 How is commonhold structured?",
+      "page_start": 115,
+      "page_end": 115,
+      "section_number": "",
+      "parent_section_number": "4.5.3",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "important",
+      "title": "Converting an existing multi-unit estate to commonhold",
+      "page_start": 116,
+      "page_end": 116,
+      "section_number": "",
+      "parent_section_number": "4.5.3",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.4 What else is in the Commonhold and Leasehold Reform Act 2002?",
+      "page_start": 117,
+      "page_end": 118,
+      "section_number": "4.5.4",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "figure",
+      "title": "Figure 4.7 What are the main provisions of the 2002 Act?",
+      "page_start": 117,
+      "page_end": 117,
+      "section_number": "",
+      "parent_section_number": "4.5.4",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "definition",
+      "title": "Collective enfranchisement",
+      "page_start": 118,
+      "page_end": 118,
+      "section_number": "",
+      "parent_section_number": "4.5.4",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.5 Buying the freehold of a flat",
+      "page_start": 118,
+      "page_end": 119,
+      "section_number": "4.5.5",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.6 Extending the lease",
+      "page_start": 119,
+      "page_end": 119,
+      "section_number": "4.5.6",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.7 The Right to Manage (RTM)",
+      "page_start": 119,
+      "page_end": 120,
+      "section_number": "4.5.7",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.8 Leasehold Reform (Ground Rent) Act 2022",
+      "page_start": 120,
+      "page_end": 121,
+      "section_number": "4.5.8",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "subsection",
+      "title": "4.5.9 The Leasehold and Freehold Reform Act 2024",
+      "page_start": 121,
+      "page_end": 122,
+      "section_number": "4.5.9",
+      "parent_section_number": "4.5",
+      "hierarchy_level": 2
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 6",
+      "page_start": 122,
+      "page_end": 122,
+      "section_number": "",
+      "parent_section_number": "4.5.9",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "check_understanding",
+      "title": "Check your understanding 7",
+      "page_start": 122,
+      "page_end": 122,
+      "section_number": "",
+      "parent_section_number": "4.5.9",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "case_study",
+      "title": "Case study: leaseholders\u2019 rights",
+      "page_start": 122,
+      "page_end": 123,
+      "section_number": "",
+      "parent_section_number": "4.5.9",
+      "hierarchy_level": 3
+    },
+    {
+      "node_type": "activity",
+      "title": "Activity 4.1 Concept check",
+      "page_start": 123,
+      "page_end": 123,
+      "section_number": "4.1",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "section",
+      "title": "4.6 What should an adviser know when advising on property law?",
+      "page_start": 123,
+      "page_end": 123,
+      "section_number": "4.6",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "test_your_knowledge",
+      "title": "Test your knowledge",
+      "page_start": 123,
+      "page_end": 123,
+      "section_number": "",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    },
+    {
+      "node_type": "conclusion",
+      "title": "Conclusion",
+      "page_start": 123,
+      "page_end": 123,
+      "section_number": "",
+      "parent_section_number": null,
+      "hierarchy_level": 1
+    }
+  ]
+}

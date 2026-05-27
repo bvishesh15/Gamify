@@ -1,0 +1,34 @@
+# ============================================================
+# .gitignore — MRT1 Extraction Pipeline
+# ============================================================
+
+# Rendered page images (large PNGs -- regenerated automatically)
+workdir/*/pages/
+
+# Pipeline cache files (regenerated on re-run)
+workdir/*/draft_main.json
+workdir/*/draft_qa.json
+workdir/*/pipeline.log
+
+# Final output JSON (deliverables -- tracked separately)
+output/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db

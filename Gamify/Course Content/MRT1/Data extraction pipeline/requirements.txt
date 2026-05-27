@@ -1,0 +1,15 @@
+# ============================================================
+# requirements.txt — MRT1 Extraction Pipeline Dependencies
+# ============================================================
+# Install with:  pip install -r requirements.txt
+#
+# SYSTEM PREREQUISITE (Windows):
+#   pdf2image requires Poppler binaries on PATH.
+#   Download from: https://github.com/oschwartz10612/poppler-windows/releases
+#   Extract and add the /bin folder to your system PATH.
+#   Verify with:  pdftoppm -v
+# ============================================================
+
+google-genai>=1.0.0
+pdf2image>=1.17.0
+Pillow>=10.0.0
